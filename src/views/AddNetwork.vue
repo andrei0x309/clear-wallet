@@ -190,7 +190,7 @@ const currentSegment = ref("mainnets");
 const alertOpen = ref(false);
 const alertMsg = ref("");
 const route = useRoute();
-const isEdit = route.path.includes("/edit");
+const isEdit = ref(route.path.includes("/edit"));
 const paramChainId = route.params.chainId ?? "";
 
 const fillNetworkInputs = (network: Network) => {
@@ -202,7 +202,7 @@ const fillNetworkInputs = (network: Network) => {
 };
 
 onIonViewWillEnter(async () => {
-  if (isEdit && paramChainId) {
+  if (isEdit.value && paramChainId) {
     const networks = (await getNetworks()) as Networks;
     fillNetworkInputs(networks[Number(paramChainId)]);
   }
@@ -215,7 +215,8 @@ const resetFields = () => {
 };
 
 const onAddNetwork = async () => {
-  if (Number(chainId.value) < 1) {
+  const numericChainId = Number(chainId.value);
+  if (!Number.isSafeInteger(numericChainId) || numericChainId < 1) {
     alertMsg.value = "Chain Id must be a valid decimal integer";
     alertOpen.value = true;
     return;
@@ -249,27 +250,27 @@ const onAddNetwork = async () => {
 
   const network = {
     name: name.value,
-    chainId: chainId.value,
+    chainId: numericChainId,
     rpc: rpc.value,
     ...(symbol.value ? { symbol: symbol.value } : {}),
     ...(explorer.value ? { explorer: explorer.value } : {}),
   };
   if (
     (Object.keys(networks).length ?? 0) < 1 ||
-    selectedNetwork.chainId === chainId.value
+    selectedNetwork.chainId === numericChainId
   ) {
     p1 = saveSelectedNetwork(network);
   } else {
-    if (chainId.value in networks && !isEdit) {
+    if (numericChainId in networks && !isEdit.value) {
       alertMsg.value = "Network already exists.";
       alertOpen.value = true;
       return;
     }
   }
-  networks[chainId.value] = network;
+  networks[numericChainId] = network;
   const p2 = replaceNetworks(networks);
   await Promise.all([p1, p2]);
-  if (isEdit) {
+  if (isEdit.value) {
     router.push("/tabs/networks");
   } else {
     router.push("/tabs/home");
@@ -282,7 +283,7 @@ const segmentChange = (value: any) => {
 };
 
 const onCancel = () => {
-  if (isEdit) {
+  if (isEdit.value) {
     router.push("/tabs/networks");
   } else {
     router.push("/tabs/home");

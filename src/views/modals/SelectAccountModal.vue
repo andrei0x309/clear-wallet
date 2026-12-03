@@ -104,7 +104,6 @@ const {
 } = props.refs();
 
 const accountSearchBar = ref<InstanceType<typeof IonSearchbar> | null>(null);
-const loading = ref(false);
 const filtredAccounts = ref(accounts.value ?? []) as Ref<Account[]>;
 
 const accountModalPresented = async () => {
@@ -114,7 +113,6 @@ const accountModalPresented = async () => {
 };
 
 const changeSelectedAccount = async (address: string) => {
-  loading.value = true;
   const findIndex = accounts.value.findIndex((a) => a.address == address);
   if (findIndex > -1) {
     selectedAccount.value = accounts.value[findIndex];
@@ -128,7 +126,6 @@ const changeSelectedAccount = async (address: string) => {
     triggerListener("accountsChanged", [newAccounts.map((a) => a.address)?.[0]]);
   }
   accountsModal.value = false;
-  loading.value = false;
 };
 
 const closeModal = () => {

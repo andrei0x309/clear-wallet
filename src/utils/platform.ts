@@ -46,27 +46,63 @@ export const storageWipe = async (): Promise<void> => {
 }
 
 export const getNetworks = async (): Promise<Networks> => {
-    return (await storageGet('networks'))?.networks ?? {} as Networks
+    const networks = (await storageGet('networks'))?.networks ?? {} as Networks
+    const normalizedNetworks = normalizeNetworks(networks)
+    if (normalizedNetworks !== networks) {
+        await storageSave('networks', normalizedNetworks)
+    }
+    return normalizedNetworks
 }
 
 export const replaceNetworks = async (networks: Networks): Promise<void> => {
-    await storageSave('networks', networks)
+    await storageSave('networks', normalizeNetworks(networks))
 }
 
 export const saveNetwork = async (network: Network): Promise<void> => {
     const saveNetworks = await getNetworks()
-    saveNetworks[network.chainId] = network
+    const normalizedNetwork = normalizeNetwork(network)
+    saveNetworks[normalizedNetwork.chainId] = normalizedNetwork
     await storageSave('networks', saveNetworks)
 }
 
+const normalizeNetwork = (network: Network): Network => {
+    if (typeof network.chainId === 'number') {
+        return network
+    }
+
+    const chainId = Number(network.chainId)
+    return Number.isSafeInteger(chainId) && chainId > 0
+        ? { ...network, chainId }
+        : network
+}
+
+const normalizeNetworks = (networks: Networks): Networks => {
+    let changed = false
+    const normalizedNetworks: Networks = {}
+    for (const [key, network] of Object.entries(networks)) {
+        const normalizedNetwork = normalizeNetwork(network)
+        normalizedNetworks[Number(key)] = normalizedNetwork
+        changed = changed || normalizedNetwork !== network
+    }
+    return changed ? normalizedNetworks : networks
+}
 
 export const getSelectedNetwork  = async (): Promise<Network > => {
-    return (await storageGet('selectedNetwork'))?.selectedNetwork ?? null as unknown as Network 
+    const selectedNetwork = (await storageGet('selectedNetwork'))?.selectedNetwork
+    if (!selectedNetwork) {
+        return null as unknown as Network
+    }
+
+    const normalizedNetwork = normalizeNetwork(selectedNetwork)
+    if (normalizedNetwork !== selectedNetwork) {
+        await storageSave('selectedNetwork', normalizedNetwork)
+    }
+    return normalizedNetwork
 }
 
 
 export const saveSelectedNetwork  = async (selectedNetwork: Network ): Promise<void> => {
-    await storageSave('selectedNetwork', selectedNetwork )
+    await storageSave('selectedNetwork', normalizeNetwork(selectedNetwork))
 }
 
 
