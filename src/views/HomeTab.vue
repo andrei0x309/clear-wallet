@@ -229,90 +229,8 @@
         :duration="1500"
       ></ion-toast>
     </ion-content>
-    <SelectedAccountModal :refs="() => getRefs()" :key="`${loading}-status`" />
-    <ion-modal :is-open="networksModal" @didPresent="networkModalPresented">
-      <ion-header>
-        <ion-toolbar>
-          <ion-buttons slot="start">
-            <ion-button @click="networksModal = false">Close</ion-button>
-          </ion-buttons>
-          <ion-title>Select Network</ion-title>
-        </ion-toolbar>
-      </ion-header>
-      <ion-content class="ion-padding">
-        <ion-list style="margin-bottom: 4rem">
-          <ion-radio-group :value="selectedNetwork.chainId">
-            <ion-list-header>
-              <ion-searchbar
-                ref="networkSearchBar"
-                autocomplete="off"
-                :autocorrect="false"
-                :clear-input="false"
-                :clear-on-edit="false"
-                :spellcheck="false"
-                :tabindex="0"
-                placeholder="search..."
-                @ionInput="searchNetwork"
-              ></ion-searchbar>
-            </ion-list-header>
-
-            <ion-list class="ion-padding">
-              <ion-item
-                v-for="network of filtredNetworks"
-                :key="network.chainId"
-                class="no-inner-border"
-                style="
-                  padding: 0.4rem;
-                  border-bottom: 1px solid rgb(from var(--ion-color-primary) r g b / 0.2);
-                "
-              >
-                <ion-radio
-                  @click="changeSelectedNetwork(network.chainId)"
-                  :value="network.chainId"
-                  :aria-label="network.name"
-                  slot="start"
-                  labelPlacement="start"
-                  mode="ios"
-                  justify="space-between"
-                  color="warning"
-                >
-                  <div>
-                    <ion-avatar
-                      v-if="(allTemplateNets as any)[network.chainId]?.icon"
-                      class="network-icon"
-                    >
-                      <img
-                        :alt="selectedNetwork?.name"
-                        :src="getUrl('assets/chain-icons/' + (allTemplateNets as any)[network.chainId]?.icon)"
-                      />
-                    </ion-avatar>
-                    <ion-avatar v-else class="network-icon">
-                      <GenericBlockChain />
-                    </ion-avatar>
-                    {{
-                      (network.name?.length || 0) > 18
-                        ? (network.name || "").slice(0, 15) + "..."
-                        : network.name
-                    }}&nbsp;
-                    <span style="opacity: 0.7; font-size: 0.7rem">
-                      ({{ network.chainId }})
-                    </span>
-                  </div>
-                  <div>
-                    <ion-text style="opacity: 0.9; font-size: 0.85rem"
-                      >RPC:&nbsp;</ion-text
-                    >
-                    <ion-text style="opacity: 0.8; font-size: 0.75rem">{{
-                      network.rpc.replace("https://", "").replace("http://", "")
-                    }}</ion-text>
-                  </div>
-                </ion-radio>
-              </ion-item>
-            </ion-list>
-          </ion-radio-group>
-        </ion-list>
-      </ion-content>
-    </ion-modal>
+    <SelectedAccountModal :refs="() => getAccountRefs()" :key="`${loading}-status`" />
+    <SelectNetworkModal :refs="() => getNetorkRefs()" :key="`${loading}-status`" />
   </ion-page>
 </template>
 
@@ -359,11 +277,10 @@ import {
 import type { Network, Account, Networks } from "@/extension/types";
 import { allTemplateNets } from "@/utils/networks";
 import router from "@/router";
-import { triggerListener } from "@/extension/listeners";
 import { copyOutline } from "ionicons/icons";
 import GitHub from "@/components/icons/GitHub.vue";
 import SelectedAccountModal from "@/views/modals/SelectAccountModal.vue";
-import GenericBlockChain from "@/components/icons/GenericBlockChain.vue";
+import SelectNetworkModal from "@/views/modals/SelectNetworkModal.vue";
 
 const rpcPerformanceLevels = {
   fast: 600,
@@ -374,7 +291,6 @@ const rpcPerformanceLevels = {
 const version = getVersion();
 
 const loading = ref(false);
-const filtredNetworks = ref({}) as Ref<Networks>;
 const accounts = ref([]) as Ref<Account[]>;
 const networks = ref({}) as Ref<Networks>;
 const accountsModal = ref(false) as Ref<boolean>;
@@ -389,15 +305,23 @@ const rpcPerformance = ref({ performance: 0, loading: true }) as Ref<{
 }>;
 const rpcPerformanceLoaded = ref(false);
 
-const networkSearchBar = ref<InstanceType<typeof IonSearchbar> | null>(null);
-
 const getToastRef = () => toastState;
 
-const getRefs = () => {
+const getAccountRefs = () => {
   return {
     accountsModal,
     selectedAccount,
     accounts,
+  };
+};
+
+const getNetorkRefs = () => {
+  return {
+    allTemplateNets,
+    networks,
+    selectedNetwork,
+    networksModal,
+    loadRPCPerformance,
   };
 };
 
@@ -434,7 +358,6 @@ const loadData = () => {
   ]).then((res) => {
     accounts.value = res[0];
     networks.value = res[1];
-    filtredNetworks.value = res[1];
     selectedAccount.value = res[2];
     selectedNetwork.value = res[3];
     settings.value = res[4];
@@ -471,51 +394,9 @@ const goToPersonalSign = () => {
   router.push("/personal-sign");
 };
 
-const changeSelectedNetwork = async (chainId: number) => {
-  loading.value = true;
-  if (chainId in networks.value) {
-    await saveSelectedNetwork(networks.value[chainId]);
-    await replaceNetworks(
-      Object.assign({ [chainId]: networks.value[chainId] }, networks.value)
-    );
-    selectedNetwork.value = networks.value[chainId];
-    triggerListener("chainChanged", numToHexStr(chainId));
-  }
-
-  loadRPCPerformance();
-
-  networksModal.value = false;
-  loading.value = false;
-};
-
-const searchNetwork = (e: any) => {
-  const text = e.target.value;
-  if (text) {
-    const filtred = Object.keys(networks.value).reduce((acc: Networks, key: string) => {
-      if (
-        networks.value[Number(key)].name.toLowerCase().includes(text.toLowerCase()) ||
-        networks.value[Number(key)].rpc.toLowerCase().includes(text.toLowerCase()) ||
-        networks.value[Number(key)].chainId.toString().includes(text)
-      ) {
-        acc[Number(key)] = networks.value[Number(key)];
-      }
-      return acc;
-    }, {} as Networks);
-    filtredNetworks.value = filtred;
-  } else {
-    filtredNetworks.value = networks.value;
-  }
-};
-
 const openAccountsModal = () => {
   accountsModal.value = true;
   toastState.value = false;
-};
-
-const networkModalPresented = () => {
-  if (networkSearchBar.value) {
-    networkSearchBar?.value?.$el?.setFocus?.();
-  }
 };
 </script>
 
@@ -559,16 +440,5 @@ const networkModalPresented = () => {
   opacity: 0.8;
   transition: opacity 0.2s ease-in-out;
   transform: scale(1.05);
-}
-
-.network-icon {
-  margin-right: 0.5rem;
-  margin-left: 0.5rem;
-  width: 1.4rem;
-  height: 1.4rem;
-  margin-bottom: 0.5rem;
-  display: inline-block;
-  position: relative;
-  top: 0.2rem;
 }
 </style>

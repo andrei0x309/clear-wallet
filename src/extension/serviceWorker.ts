@@ -54,6 +54,10 @@ let notificationUrl: string
 const chainIdThrottle: { [key: string]: number } = {}
 const cache = new Map<string, { [key: string]: any }>()
 
+void Promise.all([getNetworks(), getSelectedNetwork()]).catch((error) => {
+    console.warn('Failed to normalize stored network chain IDs', error)
+})
+
 const dappNotConnectedResponse = (sendResponse: (a: any) => any) => {
       sendResponse({
         "jsonrpc": "2.0",

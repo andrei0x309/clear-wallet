@@ -14,6 +14,12 @@
     </ion-header>
 
     <ion-content class="ion-padding">
+      <ion-searchbar
+        v-model="searchQuery"
+        placeholder="Search networks"
+        aria-label="Search networks"
+      ></ion-searchbar>
+
       <ion-item
         v-if="loading || Object.keys(networks).length < 1"
         class="no-inner-border"
@@ -25,7 +31,7 @@
       <ion-list>
         <ion-item
           class="no-inner-border"
-          v-for="network of networks"
+          v-for="network of filteredNetworks"
           :key="network.chainId"
         >
           <ion-avatar
@@ -58,12 +64,18 @@
           </ion-item>
         </ion-item>
       </ion-list>
+      <ion-item
+        v-if="!loading && Object.keys(networks).length > 0 && filteredNetworks.length === 0"
+        class="no-inner-border"
+      >
+        <ion-label>No networks match your search</ion-label>
+      </ion-item>
     </ion-content>
   </ion-page>
 </template>
 
 <script lang="ts" setup>
-import { ref, Ref } from "vue";
+import { computed, ref, Ref } from "vue";
 import { getNetworks, getUrl, replaceNetworks } from "@/utils/platform";
 import {
   IonContent,
@@ -78,17 +90,26 @@ import {
   IonChip,
   IonButtons,
   IonButton,
+  IonSearchbar,
   onIonViewWillEnter,
   IonAvatar,
 } from "@ionic/vue";
 import { allTemplateNets } from "@/utils/networks";
-import { addCircleOutline, copyOutline } from "ionicons/icons";
+import { addCircleOutline } from "ionicons/icons";
 import router from "@/router/index";
 import type { Networks } from "@/extension/types";
 import GenericBlockChain from "@/components/icons/GenericBlockChain.vue";
 
 const networks = ref({}) as Ref<Networks>;
 const loading = ref(true);
+const searchQuery = ref("");
+const filteredNetworks = computed(() => {
+  const query = searchQuery.value.trim().toLowerCase();
+  return Object.values(networks.value).filter((network) => {
+    return [network.name, network.chainId, network.rpc, network.symbol]
+      .some((value) => String(value ?? "").toLowerCase().includes(query));
+  });
+});
 
 const loadData = () => {
   const pAccounts = getNetworks();

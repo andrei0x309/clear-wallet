@@ -1,5 +1,13 @@
 # Changelog
 
+## Manifest Version 1.5.9
+
+- added logic to validate chainId
+- separated selecting network modal from home view
+- added search functionality to network tabs
+- added separated firefox build instructions md file
+- added test for chainId validation
+
 ## Manifest Version 1.5.8
 
 - refactored UI for RPC performance
