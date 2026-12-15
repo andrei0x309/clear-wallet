@@ -1,5 +1,12 @@
 # Changelog
 
+## Manifest Version 1.5.10
+
+- improved chrome extension API related error handling
+- added support for `eth_sendRawTransaction`
+- Fixed Farcaster authentication and Sign-In with Farcaster (SIWF) by updating API endpoints and auth token generation to the current client.farcaster.xyz flow.
+- Added support for logging into farcaster.xyz using FIDs created on third-party Farcaster clients.
+
 ## Manifest Version 1.5.9
 
 - added logic to validate chainId

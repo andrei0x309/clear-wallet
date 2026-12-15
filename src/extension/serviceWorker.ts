@@ -29,6 +29,7 @@ import {
     getBlockNumber,
     estimateGas,
     sendTransaction,
+    sendRawTransaction,
     getGasPrice,
     getBlockByNumber,
     evmCall,
@@ -46,6 +47,7 @@ import { updatePrices } from '@/utils/gecko'
 import { allTemplateNets, noFoundNetworks } from '@/utils/networks'
 import { cyrb64Hash, stringify } from '@/utils/misc'
 import { runMigrations } from '@/utils/network-migrations'
+import { registerFarcasterFetchPatch } from '@/utils/farcaster/register-patch'
 
 // const METAMAKS_EXTENSION_ID = 'nkbihfbeogaeaoehlefnkodbefgpgknn'
 
@@ -155,6 +157,7 @@ chrome.runtime.onInstalled.addListener(() => {
     enableRightClickPasteAddr();
     reInjectContentScripts();
     addDefaultNetworksOnInstall();
+    void registerFarcasterFetchPatch();
     console.info('Service worker installed version', chrome.runtime.getManifest().version);
     if (chrome.runtime.lastError) {
         console.warn("Whoops.. " + chrome.runtime.lastError.message);
@@ -164,6 +167,7 @@ chrome.runtime.onInstalled.addListener(() => {
 chrome.runtime.onStartup.addListener(() => {
     console.info('Service worker startup');
     enableRightClickPasteAddr();
+    void registerFarcasterFetchPatch();
     if (chrome.runtime.lastError) {
         console.warn("Whoops.. " + chrome.runtime.lastError.message);
     }
@@ -203,7 +207,8 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
     } else if (isOwnExtension) {
         chrome.runtime.sendMessage({ method: 'paste', type: 'CLWALLET_PAGE_MSG' }, (r) => {
             if (chrome.runtime.lastError) {
-                console.warn("LOC3: Error sending message:", chrome.runtime.lastError);
+            // Expected if the popup closed when the context menu was clicked
+                return;
             }
             return r
         })
@@ -326,7 +331,7 @@ const mainListener = (message: RequestArguments, sender: any, sendResponse: (a: 
     
     
     if (message?.type !== "CLWALLET_CONTENT_MSG") {
-        return true
+        return false
     }
 
     (async () => {
@@ -688,7 +693,10 @@ const mainListener = (message: RequestArguments, sender: any, sendResponse: (a: 
                                 url: chrome.runtime.getURL(`index.html?route=wallet-error&param=${strToHex('No account is selected you need to have an account selected before trying to make a transaction')}&rid=${String(message?.resId ?? '')}`),
                                 type: 'popup'
                             })
-                            return
+
+                            sendResponse({ error: true, code: rpcError.USER_REJECTED, message: 'No account found' })
+
+                            return true
                         }
                         if (!network || !('chainId' in network)) {
                             await chrome.windows.create({
@@ -697,7 +705,10 @@ const mainListener = (message: RequestArguments, sender: any, sendResponse: (a: 
                                 url: chrome.runtime.getURL(`index.html?route=wallet-error&param=${strToHex('No network is selected you need to have a network selected before trying to make a transaction')}&rid=${String(message?.resId ?? '')}`),
                                 type: 'popup'
                             })
-                            return
+
+                            sendResponse({ error: true, code: rpcError.USER_REJECTED, message: 'No network found' })
+
+                            return true
                         }
                         params.from = account.address
                         const serializeParams = strToHex(JSON.stringify(params)) ?? ''
@@ -799,6 +810,29 @@ const mainListener = (message: RequestArguments, sender: any, sendResponse: (a: 
                     }
                     break
                 }
+                case 'eth_sendRawTransaction': {
+                    const rawTransaction = message?.params?.[0]
+                    if (typeof rawTransaction !== 'string' || !/^0x(?:[0-9a-fA-F]{2})+$/.test(rawTransaction)) {
+                        sendResponse({
+                            error: true,
+                            code: rpcError.INVALID_PARAM,
+                            message: 'Invalid param for send raw transaction'
+                        })
+                        break
+                    }
+                    try {
+                        const tx = await sendRawTransaction(rawTransaction)
+                        sendResponse(tx.hash)
+                    } catch (err) {
+                        console.warn('Error: eth_sendRawTransaction', err)
+                        sendResponse({
+                            error: true,
+                            code: rpcError.INTERNAL_ERROR,
+                            message: err instanceof Error ? err.message : String(err)
+                        })
+                    }
+                    break
+                }
                 case 'signTypedData':
                 case 'eth_signTypedData':
                 case 'signTypedData_v1':
@@ -819,7 +853,9 @@ const mainListener = (message: RequestArguments, sender: any, sendResponse: (a: 
                                 url: chrome.runtime.getURL(`index.html?route=wallet-error&param=${strToHex('No account is selected you need to have an account selected before trying sign a message')}&rid=${String(message?.resId ?? '')}`),
                                 type: 'popup'
                             })
-                            return
+
+                            sendResponse({ error: true, code: rpcError.USER_REJECTED, message: 'No accounts found' })
+                            return true
                         }
 
                         const isTypedSigned = [

@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
-import { Wallet, verifyMessage } from "ethers"
+import { keccak256, Wallet, verifyMessage } from "ethers"
 import { compareVersions } from "@/utils/network-migrations"
 import { base64ToBase64Url, cyrb64Hash, stringify } from "@/utils/misc"
 import { chainIdToPriceId, mainNets } from "@/utils/networks"
 import { addToHistory, getHistory, getNetworks, saveNetwork } from "@/utils/platform"
-import { signMsg } from "@/utils/wallet"
+import { sendRawTransaction, signMsg } from "@/utils/wallet"
 
 const storageData = new Map<string, unknown>()
 let originalChrome: PropertyDescriptor | undefined
@@ -115,5 +115,57 @@ describe("extension-backed wallet behavior", () => {
         const signature = await signMsg("0x1234")
 
         expect(verifyMessage(new Uint8Array([0x12, 0x34]), signature)).toBe(wallet.address)
+    })
+
+    test("broadcasts a signed transaction through the selected network", async () => {
+        const wallet = new Wallet(`0x${"33".repeat(32)}`)
+        const rawTransaction = await wallet.signTransaction({
+            chainId: 1,
+            nonce: 0,
+            gasLimit: 21_000,
+            to: "0x0000000000000000000000000000000000000001",
+            value: 0n,
+            gasPrice: 1_000_000_000n,
+        })
+        const transactionHash = keccak256(rawTransaction)
+        let rpcMethod = ""
+        let rpcParams: string[] = []
+        const server = Bun.serve({
+            hostname: "127.0.0.1",
+            port: 0,
+            fetch: async (request) => {
+                const payload = await request.json() as { method: string; params: string[]; id: number } | { method: string; params: string[]; id: number }[]
+                const rpcRequests = Array.isArray(payload) ? payload : [payload]
+                const responses = rpcRequests.map((rpcRequest) => {
+                    if (rpcRequest.method === "eth_sendRawTransaction") {
+                        rpcMethod = rpcRequest.method
+                        rpcParams = rpcRequest.params
+                    }
+                    return {
+                        jsonrpc: "2.0",
+                        id: rpcRequest.id,
+                        result: rpcRequest.method === "eth_blockNumber" || rpcRequest.method === "eth_chainId"
+                            ? "0x1"
+                            : transactionHash,
+                    }
+                })
+                return Response.json(Array.isArray(payload) ? responses : responses[0])
+            },
+        })
+        storageData.set("selectedNetwork", {
+            name: "Test network",
+            chainId: 1,
+            rpc: server.url.toString(),
+        })
+
+        try {
+            const response = await sendRawTransaction(rawTransaction)
+
+            expect(rpcMethod).toBe("eth_sendRawTransaction")
+            expect(rpcParams).toEqual([rawTransaction])
+            expect(response.hash).toBe(transactionHash)
+        } finally {
+            server.stop()
+        }
     })
 })

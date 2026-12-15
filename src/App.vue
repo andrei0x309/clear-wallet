@@ -6,7 +6,7 @@
 
 <script lang="ts" setup>
 import { IonApp, IonRouterOutlet } from "@ionic/vue";
-import { onBeforeMount, onMounted } from "vue";
+import { onBeforeMount, onMounted, onUnmounted } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { getSettings } from "@/utils/platform";
 import { getSelectedAddress } from "@/utils/wallet";
@@ -62,8 +62,9 @@ const pageListener = (
         }
       }
     })();
+    return true;
   }
-  return true;
+  return false;
 };
 
 if (chrome?.runtime?.onMessage) {
@@ -80,12 +81,12 @@ onBeforeMount(() => {
   });
 });
 
-// onUnmounted(() => {
-//   if (chrome?.runtime?.onMessage) {
-//     chrome.runtime.onMessage.removeListener(pageListener);
-//     console.info("page listener removed");
-//   }
-// });
+onUnmounted(() => {
+  if (chrome?.runtime?.onMessage) {
+    chrome.runtime.onMessage.removeListener(pageListener);
+    console.info("page listener removed");
+  }
+});
 
 onMounted(() => {
   switch (route?.query?.route ?? "") {
