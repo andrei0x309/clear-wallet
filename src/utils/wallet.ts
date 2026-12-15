@@ -242,6 +242,11 @@ export const sendTransaction = async ({ data= '', gas='0x0', to='', from='', val
     })
 }
 
+export const sendRawTransaction = async (rawTransaction: string) => {
+    const { provider } = await getCurrentProvider()
+    return await provider.broadcastTransaction(rawTransaction)
+}
+
 export const formatNumber = (num: number, digits = 0) => {
     return Intl.NumberFormat('en-US', {
       notation: 'compact',

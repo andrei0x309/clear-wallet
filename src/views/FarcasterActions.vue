@@ -555,7 +555,27 @@ const promptForSignIn = async () => {
       return;
     }
 
-    const arg = { secret: token, expiresAt: 1777046287381 };
+    const expiresAt = Date.now() + 86400000000;
+    const arg = { secret: token, expiresAt };
+
+    // Ensure the fetch interceptor runs at document_start across reloads on farcaster.xyz
+    try {
+      await chrome.scripting
+        .unregisterContentScripts({ ids: ["fc-onboarding-patch"] })
+        .catch(() => {});
+      await chrome.scripting.registerContentScripts([
+        {
+          id: "fc-onboarding-patch",
+          matches: ["https://farcaster.xyz/*"],
+          js: ["src/extension/farcaster/fetch-patch.js"], // or an inline-compiled file in dist
+          runAt: "document_start",
+          world: "MAIN",
+          persistAcrossSessions: false,
+        },
+      ]);
+    } catch (e) {
+      console.warn("Could not register onboarding fetch patch:", e);
+    }
 
     await chrome.scripting.executeScript({
       target: { tabId: lastTab.id },

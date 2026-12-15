@@ -43,6 +43,7 @@ async function buildSource () {
         'PRIVACY_POLICY.md',
         'README.md',
         'tsconfig.json',
+        'firefox-build-instructions.md',
         'vite.config.ts'
     ];
     const outputPath = `releases/source/source-${pkg.version}.zip`;

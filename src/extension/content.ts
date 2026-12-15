@@ -15,6 +15,7 @@ const allowedMethods = {
   'eth_sign': true,
   'net_version': true,
   'eth_sendTransaction': true,
+  'eth_sendRawTransaction': true,
   'wallet_switchEthereumChain': true,
   'eth_call': true,
   'eth_getBalance': true,
@@ -49,9 +50,11 @@ window.addEventListener("message", (event) => {
     eventData.website = document?.location?.href ?? ''
     if ((eventData?.method ?? 'x') in allowedMethods) {
       try {
+        if (!chrome?.runtime?.id) return;
         chrome?.runtime?.sendMessage(eventData, (res) => {
           if (chrome.runtime.lastError) {
             console.warn("LOC1: Error sending message:", JSON.stringify(chrome.runtime.lastError));
+            return;
           }
           const id = Number(eventData.resId.replace(/[A-Za-z]/g, '').slice(0, 10))
           const data = {
@@ -110,9 +113,11 @@ window.addEventListener("message", (event) => {
     data.method = "wallet_connect"
     data.params = []
     try {
+      if (!chrome?.runtime?.id) return;
       chrome.runtime.sendMessage(data, async (res) => {
         if (chrome.runtime.lastError) {
           console.warn("LOC2: Error sending message:", chrome.runtime.lastError);
+          return;
         }
         window.postMessage(res, "*");
       })
@@ -134,7 +139,7 @@ chrome.runtime?.onMessage?.addListener((message: any, sender, sendResponse) => {
     // console.log('data listener', data)
     window.postMessage(data, "*");
   }
-  return true
+  return false
 
 });
 
