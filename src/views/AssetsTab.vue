@@ -108,7 +108,15 @@
                   <span style="font-size: 0.8rem; opacity: 0.7">{{
                     token?.token?.chain
                   }}</span>
-                </div> </ion-label
+                </div>
+                <a
+                  v-if="usdcMarketUrl(token.token)"
+                  :href="usdcMarketUrl(token.token)"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style="font-size: 0.8rem"
+                >Aave market on Bitpont ↗</a>
+              </ion-label
               ><span style="font-size: 0.8rem; opacity: 0.7"
                 >{{ formatNumber(token?.denominatedValue?.value, 2) }} $</span
               >
@@ -146,6 +154,7 @@ import {
 } from "@ionic/vue";
 import { getSelectedAccount, copyText, getUrl, openTab } from "@/utils/platform";
 import type { Account, UniSwapPortfolioResponse } from "@/extension/types";
+import { usdcMarketUrl } from "@/utils/usdc-market";
 import { formatNumber } from "@/utils/wallet";
 import ArrowDown from "@/components/icons/ArrowDown.vue";
 import ArrowUp from "@/components/icons/ArrowUp.vue";
