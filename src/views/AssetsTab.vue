@@ -11,7 +11,6 @@
         cssClass="my-custom-class"
         message="Please wait..."
         :key="`k${loading}`"
-        @didDismiss="loading = false"
       >
       </ion-loading>
       <ion-toast
@@ -21,13 +20,16 @@
         message="Copied to clipboard"
         :duration="1500"
       ></ion-toast>
-      <template v-if="!noSelectedAccount">
+      <template v-if="selectedAccount">
         <ion-item>
           <ion-label style="text-align: center"
             >Assets for: {{ selectedAccount?.name }}</ion-label
           >
         </ion-item>
-        <ion-item button @click="copyText(selectedAccount?.address, getToastRef())">
+        <ion-item
+          button
+          @click="selectedAccount && copyText(selectedAccount.address, getToastRef())"
+        >
           <p style="font-size: 0.7rem">{{ selectedAccount?.address }}</p>
           <ion-icon style="margin-left: 0.5rem" :icon="copyOutline"></ion-icon>
         </ion-item>
@@ -36,19 +38,19 @@
             <ion-item
               ><b>Total Value:&nbsp;</b>
               <span style="color: #ffcc00; font-size: 0.9rem">
-                {{ formatNumber(assetsValue?.value, 2) }} $</span
+                {{ formatNumber(assetsValue.value, 2) }} $</span
               ></ion-item
             >
-            <ion-item
+            <ion-item v-if="changePercent != null"
               ><b>24H Change:&nbsp;</b>
-              <arrow-up v-if="assetsChange.percentage.value > 0" />
+              <arrow-up v-if="changePercent > 0" />
               <arrow-down v-else />
               <span
                 :style="`font-size: 0.9rem;color: ${
-                  assetsChange.percentage.value > 0 ? '#33cc33' : '#ff5050'
+                  changePercent > 0 ? '#33cc33' : '#ff5050'
                 }`"
               >
-                {{ formatNumber(assetsChange.percentage.value, 2) }}%</span
+                {{ formatNumber(changePercent, 2) }}%</span
               ></ion-item
             >
           </ion-list>
@@ -66,7 +68,7 @@
           </button>
         </div>
       </ion-item>
-      <template v-if="noSelectedAccount">
+      <template v-if="!loading && !selectedAccount && !isError">
         <p class="warn-msg">
           No account selected, please select an account to see assets.
         </p>
@@ -77,16 +79,16 @@
           conectivity issues.
         </p>
       </template>
-      <template v-else-if="noAssets">
+      <template v-else-if="!loading && !portfolio">
         <p class="warn-msg">No know assets found for this wallet address.</p>
       </template>
-      <template v-else>
+      <template v-else-if="portfolio">
         <ion-list>
           <ion-item>
             <ion-label style="text-align: center">Tokens</ion-label>
           </ion-item>
           <ion-list>
-            <ion-item v-for="token of shownTokens" :key="token.token.address">
+            <ion-item v-for="token of shownTokens" :key="token.id">
               <ion-avatar style="margin-right: 1rem; width: 1.6rem; height: 1.6rem">
                 <img
                   v-if="token?.token?.project?.logoUrl"
@@ -123,7 +125,7 @@
             </ion-item>
             <ion-item v-if="alltokens.length > shownTokens.length">
               <ion-button
-                @click="shownTokens = alltokens.slice(0, shownTokens.length + 10)"
+                @click="visibleCount += 10"
                 >Load More</ion-button
               >
             </ion-item>
@@ -135,7 +137,7 @@
 </template>
 
 <script lang="ts" setup>
-import { Ref, ref } from "vue";
+import { computed, ref } from "vue";
 import {
   IonContent,
   IonHeader,
@@ -153,7 +155,8 @@ import {
   IonIcon,
 } from "@ionic/vue";
 import { getSelectedAccount, copyText, getUrl, openTab } from "@/utils/platform";
-import type { Account, UniSwapPortfolioResponse } from "@/extension/types";
+import type { UniSwapPortfolioResponse } from "@/extension/types";
+import { useAssetPortfolio } from "@/composables/useAssetPortfolio";
 import { usdcMarketUrl } from "@/utils/usdc-market";
 import { formatNumber } from "@/utils/wallet";
 import ArrowDown from "@/components/icons/ArrowDown.vue";
@@ -161,27 +164,8 @@ import ArrowUp from "@/components/icons/ArrowUp.vue";
 import { copyOutline } from "ionicons/icons";
 import BridgeIcon from "@/components/icons/Bridge.vue";
 
-const selectedAccount = ref({}) as Ref<Account>;
-const loading = ref(true);
-const isError = ref(false);
-const noSelectedAccount = ref(false);
-const noAssets = ref(false);
 const toastState = ref(false);
 const getToastRef = () => toastState;
-const alltokens = ref({}) as Ref<
-  UniSwapPortfolioResponse["data"]["portfolios"][0]["tokenBalances"]
->;
-const shownTokens = ref([]) as Ref<
-  UniSwapPortfolioResponse["data"]["portfolios"][0]["tokenBalances"]
->;
-
-const assetsValue = ref({}) as Ref<
-  UniSwapPortfolioResponse["data"]["portfolios"][0]["tokensTotalDenominatedValue"]
->;
-
-const assetsChange = ref({}) as Ref<
-  UniSwapPortfolioResponse["data"]["portfolios"][0]["tokensTotalDenominatedValueChange"]
->;
 
 const UNISWAP_API_ENDPOINT = "https://interface.gateway.uniswap.org/v1/graphql";
 
@@ -240,35 +224,23 @@ const getUniwapAssets = async (ownerAddress: string) => {
   return res as UniSwapPortfolioResponse;
 };
 
-onIonViewWillEnter(async () => {
-  selectedAccount.value = await getSelectedAccount();
+const { selectedAccount, portfolio, loading, isError, refresh } =
+  useAssetPortfolio(getSelectedAccount, getUniwapAssets);
+const assetsValue = computed(() => portfolio.value?.tokensTotalDenominatedValue);
+const changePercent = computed(
+  () => portfolio.value?.tokensTotalDenominatedValueChange?.percentage?.value
+);
+const visibleCount = ref(10);
+const alltokens = computed(() =>
+  portfolio.value?.tokenBalances?.filter(
+    (token) => token.denominatedValue && token.token?.project && !token.token.project.isSpam
+  ) ?? []
+);
+const shownTokens = computed(() => alltokens.value.slice(0, visibleCount.value));
 
-  if (!selectedAccount.value) {
-    noSelectedAccount.value = true;
-    loading.value = false;
-    return;
-  }
-
-  const result = await getUniwapAssets(selectedAccount.value.address);
-
-  if (!result) {
-    isError.value = true;
-    loading.value = false;
-    return;
-  }
-
-  if (result?.data?.portfolios?.length) {
-    alltokens.value = result.data.portfolios[0].tokenBalances.filter(
-      (token) => token.denominatedValue && !token.token.project.isSpam
-    );
-    shownTokens.value = alltokens.value.slice(0, 10);
-    assetsValue.value = result.data.portfolios[0].tokensTotalDenominatedValue;
-    assetsChange.value = result.data.portfolios[0].tokensTotalDenominatedValueChange;
-  } else {
-    noAssets.value = true;
-  }
-
-  loading.value = false;
+onIonViewWillEnter(() => {
+  visibleCount.value = 10;
+  return refresh();
 });
 </script>
 
