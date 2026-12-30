@@ -1,7 +1,6 @@
 import { execSync } from 'node:child_process'
-import { readFileSync, writeFileSync } from 'node:fs'
-import { resolve } from 'node:path'
-import { RELEASE_BRANCH } from '../external.release.scripts.config'
+import fs from 'node:fs'
+import { CHANGELOG_PATH, RELEASE_BRANCH } from '../external.release.scripts.config'
 
 const args = process.argv.slice(2)
 
@@ -13,42 +12,61 @@ Usage:
   bun run ./release-scripts/version-release.ts [options]
 
 Options:
-  --patch      Bump patch version (default: x.y.Z)
-  --minor      Bump minor version (x.Y.0)
-  --major      Bump major version (X.0.0)
-  --help, -h   Show this help message
+  --patch        Bump patch version (default, e.g. 1.0.0 -> 1.0.1)
+  --minor        Bump minor version (e.g. 1.0.0 -> 1.1.0)
+  --major        Bump major version (e.g. 1.0.0 -> 2.0.0)
+  --help, -h     Show this help message
 `)
   process.exit(0)
 }
 
 type BumpType = 'patch' | 'minor' | 'major'
 
-function bumpVersion(version: string, type: BumpType = 'patch'): string {
-  const parts = version.split('.').map((n) => Number.parseInt(n, 10))
+function bumpVersion(current: string, type: BumpType): string {
+  const parts = current.split('.').map(Number)
   if (parts.length !== 3 || parts.some(Number.isNaN)) {
-    throw new Error(`Invalid semver version: ${version}`)
+    throw new Error(`Invalid semver version in package.json: "${current}"`)
   }
-  if (type === 'major') return `${parts[0] + 1}.0.0`
-  if (type === 'minor') return `${parts[0]}.${parts[1] + 1}.0`
-  return `${parts[0]}.${parts[1]}.${parts[2] + 1}`
+  const [major, minor, patch] = parts
+  if (type === 'major') return `${major + 1}.0.0`
+  if (type === 'minor') return `${major}.${minor + 1}.0`
+  return `${major}.${minor}.${patch + 1}`
 }
 
-async function main() {
-  const branch = execSync('git branch --show-current').toString().trim()
-  if (branch !== RELEASE_BRANCH) {
-    console.error(
-      `You must be on the '${RELEASE_BRANCH}' branch to create a release (current: '${branch}').`,
-    )
-    process.exit(1)
+function ensureChangelogEntry(version: string): void {
+  const escapedVersion = version.replace(/\./g, '\\.')
+  const headingRegex = new RegExp(`^##\\s+.*\\b${escapedVersion}\\b`, 'm')
+
+  if (!fs.existsSync(CHANGELOG_PATH)) {
+    fs.writeFileSync(CHANGELOG_PATH, `# Changelog\n\n## Manifest Version ${version}\n\n- Release v${version}\n`, 'utf8')
+    console.log(`✔ Created ${CHANGELOG_PATH} with section for ${version}`)
+    return
   }
 
-  const packageJsonPath = resolve('./package.json')
-  const packageJson = JSON.parse(readFileSync(packageJsonPath, 'utf-8'))
-  const currentVersion: string | undefined = process.env.npm_package_version ?? packageJson.version
+  const content = fs.readFileSync(CHANGELOG_PATH, 'utf8')
+  if (headingRegex.test(content)) return
 
-  if (!currentVersion) {
-    console.error('No version found in package.json')
-    process.exit(1)
+  const newEntry = `## Manifest Version ${version}\n\n- Release v${version}\n\n`
+  const updated = content.replace(/^(#\s+.*\r?\n+)/, `$1${newEntry}`)
+  fs.writeFileSync(
+    CHANGELOG_PATH,
+    updated === content ? `${newEntry}${content}` : updated,
+    'utf8',
+  )
+  console.log(`✔ Prepended section for ${version} to ${CHANGELOG_PATH}`)
+}
+
+const main = () => {
+  const branch = execSync('git rev-parse --abbrev-ref HEAD').toString().trim()
+  if (branch !== RELEASE_BRANCH) {
+    throw new Error(
+      `Version releases must be run on "${RELEASE_BRANCH}" (current: "${branch}").`,
+    )
+  }
+
+  const dirty = execSync('git status --porcelain').toString().trim()
+  if (dirty) {
+    throw new Error('Working tree has uncommitted changes. Commit or stash them before releasing.')
   }
 
   const bumpType: BumpType = args.includes('--major')
@@ -57,22 +75,21 @@ async function main() {
       ? 'minor'
       : 'patch'
 
-  const nextVersion = bumpVersion(currentVersion, bumpType)
-  const tags = execSync('git tag --list').toString().split(/\r?\n/)
-  if (tags.includes(`v${nextVersion}`)) {
-    console.error(`Tag v${nextVersion} already exists`)
-    process.exit(1)
-  }
+  const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'))
+  const oldVersion: string = pkg.version
+  const newVersion = bumpVersion(oldVersion, bumpType)
 
-  packageJson.version = nextVersion
-  writeFileSync(packageJsonPath, `${JSON.stringify(packageJson, null, 2)}\n`)
+  pkg.version = newVersion
+  fs.writeFileSync('package.json', `${JSON.stringify(pkg, null, 2)}\n`, 'utf8')
 
-  execSync('git add .', { stdio: 'inherit' })
-  execSync(`git commit -m "${packageJson.name}@v${nextVersion}"`, { stdio: 'inherit' })
-  execSync(`git tag v${nextVersion}`, { stdio: 'inherit' })
-  execSync('git push --follow-tags', { stdio: 'inherit' })
+  ensureChangelogEntry(newVersion)
 
-  console.log(`✔ Released ${packageJson.name}@v${nextVersion}`)
+  execSync(`git add package.json "${CHANGELOG_PATH}"`, { stdio: 'inherit' })
+  execSync(`git commit -m "chore: release v${newVersion}"`, { stdio: 'inherit' })
+  execSync(`git tag "v${newVersion}"`, { stdio: 'inherit' })
+  execSync('git push && git push --tags', { stdio: 'inherit' })
+
+  console.log(`✔ Version bumped ${oldVersion} -> ${newVersion}, tagged v${newVersion}, and pushed.`)
 }
 
-await main()
+main()

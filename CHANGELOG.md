@@ -1,5 +1,12 @@
 # Changelog
 
+## Manifest Version 1.5.11
+
+- fixed broken Uniswap endpoint used for assets
+- updated some dependencies
+- refactor release scripts
+- updated the assets page
+
 ## Manifest Version 1.5.10
 
 - improved chrome extension API related error handling

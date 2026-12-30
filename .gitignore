@@ -17,6 +17,7 @@ $RECYCLE.BIN/
 log.txt
 npm-debug.log*
 .env
+cws-service-account.json
 
 /.idea
 /.ionic
@@ -39,6 +40,4 @@ rules.json
 docs
 
 project-context.txt
-
-# extension-release-scripts
-release-scripts/
+google-service-account-test.ts
