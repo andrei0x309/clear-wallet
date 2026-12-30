@@ -18,7 +18,7 @@
       <ion-loading
         :is-open="loading"
         cssClass="my-custom-class"
-        message="Please wait..."
+        message="Assets loading, from popular chains, can take 5 - 15 seconds..."
         :key="`k${loading}`"
         @didDismiss="loading = false"
       >
