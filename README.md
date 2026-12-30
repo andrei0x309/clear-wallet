@@ -18,39 +18,40 @@ For more info, you can check [docs website](https://clear-wallet.flashsoft.eu)
 git clone https://github.com/andrei0x309/clear-wallet.git
 cd clear-wallet
 bun install
-bun run build # will build extension with chromium manifest
-bun run build-firefox # will build extension with firefox manifest
+bun run build # will build extension with chromium manifest in dist/
+bun run ext:build:firefox # will build extension with firefox manifest in dist-firefox/
 ```
 
-This will create a Chromium extension in the dist folder.
+This will create a Chromium extension in the `dist` folder and a separate Firefox extension in the `dist-firefox` folder.
 
 You can also generate both Chromium and Firefox zip archives by running:
 
 ```bash
 bun install
-bun run rebuild
+bun run ext:zip
 ```
 
 This will create both Firefox and Chromium extensions in these locations:
 
-- releases/x.x.x.zip (chromium x is replaced with the version number)
-- releases/firefox/x.x.x.zip (firefox x is replaced with the version number)
+- `releases/<version>.zip` (chromium `<version>` is replaced with the version number)
+- `releases/firefox/<version>-firefox.zip` (firefox `<version>` is replaced with the version number)
 
 ## Create Source Archive
 
 ```bash
-bun run build-source
+bun run ext:source
 ```
 
-This will create a zip archive containing the source code in the releases/source/source-x.x.x.zip (x is replaced with the version number)
+This will create a zip archive containing the source code in `releases/source/<version>.zip` (`<version>` is replaced with the version number).
 
 Building from source is similar:
 
 ```bash
-cd source-x.x.x # x.x.x is replaced with the version number
+unzip <version>.zip -d source-<version>
+cd source-<version>
 bun install
-bun run build # will build extension with chromium manifest
-bun run build-firefox # will build extension with firefox manifest
+bun run build # will build extension with chromium manifest in dist/
+bun run ext:build:firefox # will build extension with firefox manifest in dist-firefox/
 ```
 
 <!-- [![Clear EVM Wallet (CLW) - Open source EVM wallet that implements meta mask API. | Product Hunt](https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=381026&theme=dark)](https://www.producthunt.com/posts/clear-evm-wallet-clw?utm_source=badge-featured&utm_medium=badge&utm_souce=badge-clear-evm-wallet-clw) -->

@@ -1,16 +1,13 @@
-import { expect, test } from "bun:test";
-import { getLastChangeLog } from '../create-release';
-
-
-let testOrSkip: typeof test | typeof test.skip;
+import { expect, test } from 'bun:test'
+import { getLastChangeLog } from '../create-release'
 
 const testEnabled = {
-    "getLastLog": true,
+  getLastLog: true,
 }
 
-testOrSkip = testEnabled.getLastLog ? test : test.skip;
+const testOrSkip = testEnabled.getLastLog ? test : test.skip
 
-testOrSkip("getLastChangeLog", async () => {
-    const lastChangeLog = await getLastChangeLog();
-    expect(lastChangeLog.length).toBeGreaterThan(0);
-});
+testOrSkip('getLastChangeLog', async () => {
+  const lastChangeLog = await getLastChangeLog()
+  expect(lastChangeLog.length).toBeGreaterThan(0)
+})

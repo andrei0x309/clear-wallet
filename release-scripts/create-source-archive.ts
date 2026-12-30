@@ -1,73 +1,61 @@
 import fs from 'node:fs'
- 
+import path from 'node:path'
+import {
+  RELEASE_DIR,
+  SOURCE_DIR_PIPES,
+  SOURCE_FILE_PIPES,
+} from '../external.release.scripts.config'
 
-async function buildSource () {
- 
-    if (!fs.existsSync('releases')) {
-        fs.mkdirSync('releases');
-    }
+const args = process.argv.slice(2)
 
-    if (!fs.existsSync('releases/source')) {
-        fs.mkdirSync('releases/source');
-    }
+if (import.meta.main && (args.includes('--help') || args.includes('-h'))) {
+  console.log(`
+create-source-archive.ts
 
-    const pkg = JSON.parse(fs.readFileSync('package.json').toString());
+Usage:
+  bun run ./release-scripts/create-source-archive.ts [options]
 
-    const ZipArchive = (await import('archiver')).ZipArchive
-    const archive = new ZipArchive({ zlib: { level: 9 } });
-    const dirPipes = [
-        '.github',
-        'public',
-        'release-scripts',
-        'repo_res',
-        'src',
-        'tests'
-    ];
-
-    const filePipes = [
-        '.browserslistrc',
-        '.eslintrc.js',
-        '.gitignore',
-        'babel.config.js',
-        'bun.lockb',
-        'capacitor.config.ts',
-        'CHANGELOG.md',
-        'cypress.json',
-        'eval-sandbox.html',
-        'funding.json',
-        'index.html',
-        'ionic.config.json',
-        'jest.config.js',
-        'LICENSE',
-        'package.json',
-        'PRIVACY_POLICY.md',
-        'README.md',
-        'tsconfig.json',
-        'firefox-build-instructions.md',
-        'vite.config.ts'
-    ];
-    const outputPath = `releases/source/source-${pkg.version}.zip`;
-    const outputZip = fs.createWriteStream(outputPath);
-
-    await new Promise((resolve, reject) => {
-        let arch = archive;
-        dirPipes.forEach((dir) => {
-            arch = arch.directory(dir, dir);
-        });
-        filePipes.forEach((file) => {
-            arch = arch.file(file, { name: file });
-        });
-        arch.on('error', (err: unknown) => reject(err)).pipe(outputZip);
-
-        outputZip.on('close', () => resolve(true));
-        arch.finalize();
-    });
-
+Options:
+  --help, -h   Show this help message
+`)
+  process.exit(0)
 }
 
-const main = async () => {
-    await buildSource();
-    console.info('Source archive created')
+export async function buildSourceArchive(): Promise<string> {
+  const sourceOutDir = path.join(RELEASE_DIR, 'source')
+  if (!fs.existsSync(sourceOutDir)) {
+    fs.mkdirSync(sourceOutDir, { recursive: true })
+  }
+
+  const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'))
+
+  const { ZipArchive } = await import('archiver')
+  const archive = new ZipArchive({ zlib: { level: 9 } })
+
+  const outputPath = path.join(sourceOutDir, `${pkg.version}.zip`)
+  const outputZip = fs.createWriteStream(outputPath)
+
+  await new Promise((resolve, reject) => {
+    let arch = archive
+    for (const dir of SOURCE_DIR_PIPES) {
+      if (fs.existsSync(dir)) {
+        arch = arch.directory(dir, dir)
+      }
+    }
+    for (const file of SOURCE_FILE_PIPES) {
+      if (fs.existsSync(file)) {
+        arch = arch.file(file, { name: file })
+      }
+    }
+    arch.on('error', (err: unknown) => reject(err)).pipe(outputZip)
+    outputZip.on('close', () => resolve(true))
+    arch.finalize()
+  })
+
+  console.log(`✔ Source archive created: ${outputPath}`)
+  return outputPath
 }
 
-await main();
+if (import.meta.main) {
+  await buildSourceArchive()
+}

@@ -122,10 +122,10 @@ export const mainNets: {[key: number]: Network} = {
         symbol: 'CELO',
         priceId: 'celo'
     },
-    534351: {
+    534352: {
         name: 'Scroll',
         rpc: 'https://rpc.scroll.io/',
-        chainId: 534351,
+        chainId: 534352,
         explorer: 'https://scrollscan.com',
         icon: 'scroll.webp',
         symbol: 'ETH',

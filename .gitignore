@@ -16,6 +16,7 @@ $RECYCLE.BIN/
 *.log
 log.txt
 npm-debug.log*
+.env
 
 /.idea
 /.ionic
@@ -25,6 +26,7 @@ npm-debug.log*
 /.vscode
 /coverage
 /dist
+/dist-firefox
 /node_modules
 /platforms
 /plugins
@@ -35,3 +37,8 @@ npm-debug.log*
 releases
 rules.json
 docs
+
+project-context.txt
+
+# extension-release-scripts
+release-scripts/

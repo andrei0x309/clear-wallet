@@ -1,38 +1,49 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { CLEAN_CONTENT_ASSETS, DIST_DIR } from '../external.release.scripts.config'
 import { foxyfyManifest } from './utils/firefoxify'
 
+const args = process.argv.slice(2)
+
+if (args.includes('--help') || args.includes('-h')) {
+  console.log(`
+post-build.ts
+
+Usage:
+  bun run ./release-scripts/post-build.ts [options]
+
+Options:
+  firefox, --firefox   Generate a separate Firefox build in FIREFOX_DIST_DIR
+  --help, -h           Show this help message
+`)
+  process.exit(0)
+}
+
+const isFirefox = args.includes('firefox') || args.includes('--firefox')
 
 const main = async () => {
- 
-    const isFirefox = process.argv[2] === 'firefox';
+  const manifestPath = path.join(DIST_DIR, 'manifest.json')
+  if (fs.existsSync(manifestPath)) {
+    const pkg = JSON.parse(fs.readFileSync(manifestPath, 'utf8'))
+    fs.writeFileSync(manifestPath, JSON.stringify(pkg, null, 2))
+  }
 
+  if (CLEAN_CONTENT_ASSETS) {
+    const assetsDir = path.join(DIST_DIR, 'assets')
+    if (fs.existsSync(assetsDir)) {
+      for (const file of fs.readdirSync(assetsDir)) {
+        if (file.startsWith('content')) {
+          fs.unlinkSync(path.join(assetsDir, file))
+        }
+      }
+    }
+  }
 
-    const CONTENT_BUILD_PATH = 'src/extension/content.js'
-    const METAMASK_INJECT_PATH = 'src/extension/inject.js'
-    // Allows log in for accounts that were made with third-party clients
-    const FARCASTER_FETCH_PATCH = 'src/extension/farcaster/fetch-patch.js'
-    const fs = (await import('fs')).default
-    const path = (await import('path')).default
-    const pkg = JSON.parse(fs.readFileSync('dist/manifest.json').toString());
-    pkg.content_scripts[0].js[0] = CONTENT_BUILD_PATH
-    pkg.content_scripts[1].js[0] = METAMASK_INJECT_PATH
-    fs.writeFileSync('dist/manifest.json', JSON.stringify(pkg, null, 2))
-    fs.writeFileSync('dist/'+ CONTENT_BUILD_PATH, fs.readFileSync(CONTENT_BUILD_PATH).toString())
-    fs.writeFileSync('dist/'+ METAMASK_INJECT_PATH, fs.readFileSync(METAMASK_INJECT_PATH).toString())
-    fs.mkdirSync(path.dirname('dist/' + FARCASTER_FETCH_PATCH), { recursive: true });
-    fs.writeFileSync('dist/'+ FARCASTER_FETCH_PATCH, fs.readFileSync(FARCASTER_FETCH_PATCH).toString())
+  if (isFirefox) {
+    await foxyfyManifest()
+  }
 
-    const directory = 'dist/assets/';
-    fs.readdir(directory, (err, files) => {
-        files.forEach(file => {
-          if(file.startsWith('content'))
-                fs.unlinkSync( path.resolve(directory + file)) 
-        });
-    });
-
-    foxyfyManifest(isFirefox);
-
-    console.log('Post build executed');
-
+  console.log('✔ Post-build executed')
 }
 
 await main()
